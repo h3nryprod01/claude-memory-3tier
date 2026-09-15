@@ -12,7 +12,7 @@ It composes three independent layers, each solving a *different* failure mode:
 | Tier | What it remembers | Where it lives | Automatic? |
 |------|-------------------|----------------|------------|
 | **0 — Per-repo bank** | "What am I doing, what's decided, why" for THIS repo | `<repo>/.claude/memory/*.md` | ✅ load + bootstrap via hook |
-| **1 — Cross-project** | Reusable insights/patterns across repos | [basic-memory](https://github.com/basicmachines-co/basic-memory) → your Obsidian vault | ✅ via MCP (optional) |
+| **1 — Cross-project** | Reusable insights/patterns across repos | [basic-memory](https://github.com/basicmachines-co/basic-memory) → your Obsidian vault | ✅ MCP + auto-recall hook (optional) |
 | **2 — Code structure** | What-calls-what, impact, callers/callees | [CodeGraph](https://github.com/) index (`.codegraph/`) | ✅ auto-init via hook (optional) |
 
 Only **Tier 0** is required and dependency-free. Tiers 1 and 2 are optional add-ons.
@@ -68,12 +68,39 @@ works.
 
 ```bash
 uv tool install basic-memory
-basic-memory project add ai-memory /path/to/your/ObsidianVault/AI-Memory
+basic-memory project add ai-memory /path/to/the/folder/where/your/notes/actually/live
 ```
 Then register it as an MCP server in `~/.claude.json`:
 ```json
 "basic-memory": { "command": "basic-memory", "args": ["mcp"] }
 ```
+
+> ⚠️ **Point the project at the folder your notes actually live in.** The single
+> most common failure: basic-memory indexes one subfolder (say `…/Vault/AI-Memory`)
+> while your saved notes land somewhere else (say `…/Vault/Claude Chats`). Recall
+> then returns nothing because the index sees ~0 of your files. If in doubt, point
+> it at the **vault root** so everything is searchable. To fix an existing project
+> without moving files:
+> ```bash
+> basic-memory project move ai-memory /path/to/vault-root
+> basic-memory reindex --full
+> ```
+> Verify with `basic-memory tool search-notes "<a term you know is saved>"`.
+
+#### Auto-recall hook (make Tier 1 actually automatic)
+
+The MCP only makes the vault *available* — nothing searches it for you. Install
+the optional `UserPromptSubmit` hook so each substantive prompt auto-injects the
+top vault hits as background context:
+
+```bash
+./install.sh   # installs recall_memory.py + registers the hook IF basic-memory is on PATH
+```
+
+`recall_memory.py` is **fail-open** (never blocks a prompt; emits nothing on
+error/timeout), uses fast FTS (no per-prompt embedding load), and skips trivial
+prompts and slash commands. Tune `MIN_LEN`, `PAGE_SIZE`, `TIMEOUT`, `MAX_CONTEXT`,
+and `PROJECT` at the top of the script.
 
 ## Opt out of one repo
 
